@@ -182,4 +182,14 @@ test("testEngine live-probes one engine", async () => {
   assert.equal(r.count, 3);
   const bad = await scheduler.testEngine("nope", cfg);
   assert.equal(bad.ok, false);
+  assert.ok(typeof bad.error === "string" && bad.error.length > 0, "unknown engine carries error");
+});
+
+test("testEngine zero-result success is a soft failure with explicit error (never undefined)", async () => {
+  const { cfg, scheduler } = makeScheduler({ bing: async () => ({ sources: [], truncated: false }) });
+  const r = await scheduler.testEngine("bing", cfg);
+  assert.equal(r.ok, false);
+  assert.equal(r.count, 0);
+  assert.ok(typeof r.error === "string" && r.error.length > 0, "error string must be present — probe displays it verbatim");
+  assert.match(r.error, /0 results/);
 });
