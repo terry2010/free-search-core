@@ -53,9 +53,11 @@ test("MCP tools/list exposes web_search + free_search_test", async () => {
   const s = createMcpServer({ scheduler: fakeScheduler(), cfg: {} });
   const writes = [];
   await s.handle({ id: 2, method: "tools/list" }, (o) => writes.push(o));
-  const [tool, probe] = writes[0].result.tools;
+  const [tool, fetchTool, probe] = writes[0].result.tools;
   assert.equal(tool.name, "web_search");
   assert.deepEqual(tool.inputSchema.required, ["query"]);
+  assert.equal(fetchTool.name, "free_fetch");
+  assert.deepEqual(fetchTool.inputSchema.required, ["url"]);
   assert.equal(probe.name, "free_search_test");
   assert.ok(probe.inputSchema.properties.engine);
 });
@@ -198,4 +200,70 @@ test("CLI search with empty sources prints (no results); engine pin passes throu
   const c = capture();
   await runCli(["q", "--engine", "bing", "--max-results", "5"], { progname: "x", scheduler: empty, cfg: {}, log: c.log, errorLog: c.err });
   assert.match(c.text(), /\(no results\)/);
+});
+
+
+// ---------- fetch tool integration ----------
+
+const fakeFetchImpl = async (url) => ({
+  ok: true,
+  url,
+  headers: { get: () => "text/html" },
+  text: async () => "<main><h1>Page Title</h1><p>extracted body</p></main>",
+});
+
+test("MCP free_fetch: success, validation, failure, custom tool name", async () => {
+  const s = createMcpServer({ scheduler: fakeScheduler(), cfg: {}, fetchImpl: fakeFetchImpl });
+  const writes = [];
+  const w = (o) => writes.push(o);
+  await s.handle({ id: 40, method: "tools/call", params: { name: "free_fetch", arguments: { url: "https://example.com/x" } } }, w);
+  const okText = writes.at(-1).result.content[0].text;
+  assert.match(okText, /Fetched: https:\/\/example\.com\/x/);
+  assert.match(okText, /extracted body/);
+  await s.handle({ id: 41, method: "tools/call", params: { name: "free_fetch", arguments: {} } }, w);
+  assert.equal(writes.at(-1).result.isError, true);
+  const bad = createMcpServer({ scheduler: fakeScheduler(), cfg: {}, fetchImpl: async () => { throw new Error("connection refused"); } });
+  await bad.handle({ id: 42, method: "tools/call", params: { name: "free_fetch", arguments: { url: "https://x.com" } } }, w);
+  assert.equal(writes.at(-1).result.isError, true);
+  assert.match(writes.at(-1).result.content[0].text, /fetch failed: connection refused/);
+  // websearch-series contract: tool name injectable as web_fetch
+  const alt = createMcpServer({ scheduler: fakeScheduler(), cfg: {}, fetchToolName: "web_fetch", fetchImpl: fakeFetchImpl });
+  const altWrites = [];
+  await alt.handle({ id: 43, method: "tools/list" }, (o) => altWrites.push(o));
+  assert.equal(altWrites[0].result.tools[1].name, "web_fetch");
+  await alt.handle({ id: 44, method: "tools/call", params: { name: "web_fetch", arguments: { url: "https://x.com" } } }, (o) => altWrites.push(o));
+  assert.match(altWrites.at(-1).result.content[0].text, /extracted body/);
+});
+
+test("CLI --fetch: prints content with header, error paths exit 1", async () => {
+  const c = capture();
+  const rc = await runCli(["--fetch", "https://example.com/x"], { progname: "x", scheduler: fakeScheduler(), cfg: {}, log: c.log, errorLog: c.err, fetchImpl: fakeFetchImpl });
+  assert.equal(rc, 0);
+  assert.match(c.text(), /Fetched: https:\/\/example\.com\/x \(\d+ chars\)/);
+  assert.match(c.text(), /extracted body/);
+  const c2 = capture();
+  const rc2 = await runCli(["--fetch"], { progname: "x", scheduler: fakeScheduler(), cfg: {}, log: c2.log, errorLog: c2.err, fetchImpl: fakeFetchImpl });
+  assert.equal(rc2, 1);
+  assert.match(c2.text(), /--fetch <url>/);
+  const c3 = capture();
+  const rc3 = await runCli(["--fetch", "https://x.com"], { progname: "x", scheduler: fakeScheduler(), cfg: {}, log: c3.log, errorLog: c3.err, fetchImpl: async () => { throw new Error("HTTP 403"); } });
+  assert.equal(rc3, 1);
+  assert.match(c3.text(), /fetch failed: HTTP 403/);
+});
+
+test("CLI help mentions --fetch", async () => {
+  const c = capture();
+  await runCli(["--help"], { progname: "websearch", scheduler: fakeScheduler(), cfg: {}, log: c.log, errorLog: c.err });
+  assert.match(c.text(), /--fetch <url>/);
+});
+
+test("CLI --mcp threads fetchToolName into server", async () => {
+  const input = new PassThrough(), output = new PassThrough();
+  const chunks = [];
+  output.on("data", (c) => chunks.push(c));
+  const serving = runCli(["--mcp"], { progname: "websearch", scheduler: fakeScheduler(), cfg: {}, log: () => {}, errorLog: () => {}, mcpInput: input, mcpOutput: output, fetchToolName: "web_fetch", fetchImpl: fakeFetchImpl });
+  input.end(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) + "\n");
+  await serving;
+  const msgs = Buffer.concat(chunks).toString().trim().split("\n").map(JSON.parse);
+  assert.equal(msgs[0].result.tools[1].name, "web_fetch");
 });
