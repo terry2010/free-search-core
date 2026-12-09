@@ -1,6 +1,6 @@
 {
   "name": "free-search-core",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Host-agnostic keyless multi-engine web search with failure-aware fallback — 25 engines, zero API keys, consensus fan-out, zero dependencies",
   "type": "module",
   "main": "./index.js",
