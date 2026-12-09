@@ -6,8 +6,9 @@ import { classifyFailure, FAILURE_CLASSES } from "./lib/classify.js";
 import { runCli } from "./lib/cli.js";
 import { createMcpServer } from "./lib/mcp-server.js";
 import { fetchPage, extractContent } from "./lib/fetch.js";
+import { logEvent, readDebugConfig, writeDebugConfig, logConfigPaths } from "./lib/debuglog.js";
 
-export { createScheduler, normalizeConfig, ENGINE_META, ENGINE_IDS, DEFAULT_CHAIN, classifyFailure, FAILURE_CLASSES, runCli, createMcpServer, fetchPage, extractContent };
+export { createScheduler, normalizeConfig, ENGINE_META, ENGINE_IDS, DEFAULT_CHAIN, classifyFailure, FAILURE_CLASSES, runCli, createMcpServer, fetchPage, extractContent, logEvent, readDebugConfig, writeDebugConfig, logConfigPaths };
 
 /**
  * One-shot convenience: search with a fresh scheduler. Long-lived hosts should
