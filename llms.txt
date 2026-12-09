@@ -25,7 +25,7 @@ Web search usually requires signing up for an API key and often a credit card. f
 
 - npm package: https://www.npmjs.com/package/free-search-core
 - `npm install free-search-core` then `import { createScheduler, normalizeConfig } from "free-search-core"`
-- `scheduler.search({query, cfg})` returns `{sources, engine}`; `scheduler.searchAll({query, cfg})` returns consensus-merged `{results, byEngine}`
+- `scheduler.search({query, timeRange, cfg})` returns `{sources, engine}`; `scheduler.searchAll` is the consensus-merged fan-out variant. `timeRange` accepts "24h"/"3d"/"1w"/ISO-date freshness filters where engines support them. Engine traffic honors HTTP(S)_PROXY/NO_PROXY env vars. Optional local evidence logging lives in ~/.free-search (off by default).
 
 ## Links
 
