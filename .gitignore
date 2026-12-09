@@ -3,3 +3,6 @@ coverage/
 *.tgz
 .DS_Store
 *.log
+
+# NEVER commit internal docs (strategy intel, acceptance)
+docs/
