@@ -1,7 +1,7 @@
 {
   "name": "free-search-core",
-  "version": "0.2.9",
-  "description": "Host-agnostic keyless multi-engine web search with failure-aware fallback — 25 engines, zero API keys, consensus fan-out, zero dependencies",
+  "version": "0.2.10",
+  "description": "Host-agnostic keyless multi-engine web search with failure-aware fallback \u2014 25 engines, zero API keys, consensus fan-out, zero dependencies",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -37,7 +37,7 @@
     "url": "git+https://github.com/terry2010/free-search-core.git"
   },
   "scripts": {
-    "test": "node --test test/unit.test.js test/scheduler.test.js test/engines.test.js test/keyed-engines.test.js test/coverage.test.js test/coverage2.test.js test/coverage3.test.js test/coverage4.test.js test/coverage5.test.js test/proxy.test.js test/timerange.test.js test/errormatrix.test.js test/dispatch.test.js test/cooldown.test.js test/transport.test.js test/fanout.test.js test/climcp.test.js test/fetch.test.js",
+    "test": "node --test test/unit.test.js test/scheduler.test.js test/engines.test.js test/keyed-engines.test.js test/coverage.test.js test/coverage2.test.js test/coverage3.test.js test/coverage4.test.js test/coverage5.test.js test/proxy.test.js test/timerange.test.js test/errormatrix.test.js test/dispatch.test.js test/cooldown.test.js test/transport.test.js test/fanout.test.js test/climcp.test.js test/fetch.test.js test/probe.test.js",
     "coverage": "node scripts/coverage-check.mjs 90",
     "verify": "node scripts/coverage-check.mjs 90"
   },
