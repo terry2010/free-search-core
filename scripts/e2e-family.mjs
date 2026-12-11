@@ -11,18 +11,20 @@ const CORE_DIR = resolve(new URL("..", import.meta.url).pathname);
 const WS = resolve(CORE_DIR, "..");
 
 // npm-published package → repo dir (relative to workspace root)
+// 3rd element = offline unit-test dir for `npm test` (true = same dir as e2e,
+// string = different repo dir, null = skip — e.g. when npm test IS the live e2e).
 const FAMILY = [
-  ["free-search-core", "free-search-core"],
-  ["free-mcp-search", "free-mcp-search"],
-  ["@websearch/mcp", "websearch-mcp"],
-  ["free-search", "free-search"],
-  ["free-search-cli", "free-search-cli"],
-  ["free-web-search", "free-web-search"],
-  ["kilo-free-search", "kilo-free-search"],
-  ["opencode-free-search", "opencode-free-search/packages/opencode"],
-  ["@free-search/mcp", "free-search-mcp"],
-  ["@websearch/cli", "websearch-cli"],
-  ["pi-free-search", "pi-free-search"],
+  ["free-search-core", "free-search-core", true],
+  ["free-mcp-search", "free-mcp-search", true],
+  ["@websearch/mcp", "websearch-mcp", true],
+  ["free-search", "free-search", true],
+  ["free-search-cli", "free-search-cli", true],
+  ["free-web-search", "free-web-search", true],
+  ["kilo-free-search", "kilo-free-search", true],
+  ["opencode-free-search", "opencode-free-search/packages/opencode", "opencode-free-search"],
+  ["@free-search/mcp", "free-search-mcp", true],
+  ["@websearch/cli", "websearch-cli", true],
+  ["pi-free-search", "pi-free-search", true],
 ];
 
 const withArtifact = !process.argv.includes("--skip-artifact"); // artifact verification is part of the gate by default (bundle/ETARGET defense means nothing unverified)
@@ -30,7 +32,7 @@ const onlyIdx = process.argv.indexOf("--only");
 const only = onlyIdx >= 0 ? process.argv[onlyIdx + 1].split(",") : null;
 
 const results = [];
-for (const [pkg, rel] of FAMILY) {
+for (const [pkg, rel, unit] of FAMILY) {
   if (only && !only.some((o) => pkg.includes(o) || rel.includes(o))) continue;
   const dir = join(WS, rel);
   if (!existsSync(join(dir, "package.json"))) {
@@ -44,6 +46,18 @@ for (const [pkg, rel] of FAMILY) {
   }
   console.log(`\n━━━ ${pkg} (${rel}) ━━━`);
   const t0 = Date.now();
+  // offline unit gate first — fast fail before live e2e
+  if (unit) {
+    const udir = unit === true ? dir : join(WS, unit);
+    const upj = JSON.parse(readFileSync(join(udir, "package.json"), "utf8"));
+    if (upj.scripts?.test) {
+      const u = spawnSync("npm", ["test", "--silent"], { cwd: udir, stdio: "inherit", env: process.env });
+      if (u.status !== 0) {
+        results.push({ pkg, status: "FAIL", note: `${((Date.now() - t0) / 1000).toFixed(0)}s (unit)` });
+        continue;
+      }
+    }
+  }
   const run = spawnSync("npm", ["run", "test:e2e", "--silent"], { cwd: dir, stdio: "inherit", env: process.env });
   let status = run.status === 0 ? "PASS" : "FAIL";
   let note = `${((Date.now() - t0) / 1000).toFixed(0)}s`;
