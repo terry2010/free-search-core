@@ -99,6 +99,45 @@ check("cline", "cline CLI responds", () => {
   return { pass: r.code === 0, note: (r.out ?? "").trim().slice(0, 60) };
 });
 
+// ─── naming contract: per-host (serverKey, envTools) matrix — drift guard ───
+// Armor-layered naming (2026-12-11 evidence-based):
+//   armored hosts (prefix in tool name) get key=brand + bare wire names via env;
+//   claude keeps key=web (plugin layer already carries brand);
+//   flat/weak hosts (vibe/grok/native/cursor) keep series defaults, NO env.
+const BARE_ENV = { FS_TOOL_SEARCH: "search", FS_TOOL_FETCH: "fetch", FS_TOOL_PROBE: "probe" };
+const NAMING_CONTRACT = [
+  ["claude/.mcp.json", "claude-free-search/plugins/free-search/.mcp.json", "web", BARE_ENV],
+  ["claude/mcp.json", "claude-free-search/plugins/free-search/mcp.json", "free-search", BARE_ENV],
+  ["junie/.mcp.json", "junie-free-search/extensions/free-search/mcp/.mcp.json", "free-search", BARE_ENV],
+  ["copilot/mcp.json", "copilot-free-search/mcp.json", "free-search", BARE_ENV],
+  ["cline/mcp.json", "cline-free-search/mcp.json", "free-search", BARE_ENV],
+  ["cursor/mcp.json", "cursor-free-search/mcp.json", "free-search", null], // unverified host: series fallback
+  ["vibe/.mcp.json", "vibe-free-search/.mcp.json", "free-search", null],
+  ["vibe/mcp.json", "vibe-free-search/mcp.json", "free-search", null],
+];
+check("naming", "plugin mcp.json files match per-host naming contract", () => {
+  const bad = [];
+  for (const [label, rel, wantKey, wantEnv] of NAMING_CONTRACT) {
+    const p = join(WS, rel);
+    if (!existsSync(p)) { bad.push(`${label}: missing`); continue; }
+    try {
+      const d = JSON.parse(readFileSync(p, "utf8"));
+      const srv = d.mcpServers ?? {};
+      const keys = Object.keys(srv);
+      if (keys.length !== 1 || keys[0] !== wantKey) { bad.push(`${label}: key=${keys}`); continue; }
+      const env = srv[keys[0]].env ?? null;
+      if (wantEnv === null) {
+        if (env !== null) bad.push(`${label}: unexpected env (flat host must keep series defaults)`);
+      } else {
+        for (const [k, v] of Object.entries(wantEnv)) {
+          if (env?.[k] !== v) { bad.push(`${label}: env.${k}=${env?.[k]}`); break; }
+        }
+      }
+    } catch (e) { bad.push(`${label}: parse ${String(e).slice(0, 60)}`); }
+  }
+  return { pass: bad.length === 0, note: bad.length ? bad.join(" | ") : `${NAMING_CONTRACT.length} files conform` };
+});
+
 // ─── matrix ───
 console.log("\n═══ HARNESS E2E MATRIX (host-integration layer) ═══");
 let fail = 0, passN = 0, skipN = 0;
