@@ -1,0 +1,111 @@
+// Harness-integration e2e — verifies the REAL host integration layer on this machine.
+// The artifact gate (e2e-family.mjs) proves packages aren't broken; THIS proves hosts accept them.
+// Model-free mechanical checks only — deterministic, read-only w.r.t. host configs.
+// SKIP means host not installed here — not a failure. FAIL means integration regression.
+// Usage: node scripts/harness-e2e.mjs [--only <substr>]
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, lstatSync, readlinkSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { execSync } from "node:child_process";
+
+const HOME = process.env.HOME;
+const WS = resolve(new URL("..", import.meta.url).pathname, "..");
+function resolve(...a) { return join(...a); }
+const onlyIdx = process.argv.indexOf("--only");
+const only = onlyIdx >= 0 ? process.argv[onlyIdx + 1] : null;
+const results = [];
+
+function run(cmd, args, timeout = 30000) {
+  const r = spawnSync(cmd, args, { encoding: "utf8", timeout, env: process.env });
+  return { code: r.status, out: (r.stdout ?? "") + (r.stderr ?? "") };
+}
+function check(host, name, fn) {
+  if (only && !host.includes(only)) return;
+  try {
+    const r = fn();
+    results.push({ host, name, status: r.pass ? "PASS" : "FAIL", note: r.note ?? "" });
+  } catch (e) {
+    results.push({ host, name, status: "FAIL", note: String(e?.message ?? e).slice(0, 120) });
+  }
+}
+function skip(host, name, note) {
+  if (only && !host.includes(only)) return;
+  results.push({ host, name, status: "SKIP", note });
+}
+
+// ─── codex: plugin cache structure (the dotfile-catastrophe regression guard) ───
+check("codex", "plugin list contains free-search", () => {
+  const r = run("codex", ["plugin", "list"], 20000);
+  if (r.code == null) return { pass: false, note: "codex binary missing" };
+  const ok = /free-search/i.test(r.out);
+  return { pass: ok, note: ok ? "listed" : `not in plugin list: ${r.out.slice(0, 100)}` };
+});
+check("codex", "plugin cache holds NON-HIDDEN plugin.json + mcp.json (dotfiles do not survive)", () => {
+  const base = join(HOME, ".codex/plugins/cache/free-search/free-search");
+  if (!existsSync(base)) return { pass: false, note: "no plugin cache — install first" };
+  const vers = readdirSync(base);
+  const latest = vers.sort().pop();
+  const dir = join(base, latest);
+  const has = (f) => existsSync(join(dir, f));
+  const ok = has("plugin.json") && has("mcp.json");
+  return { pass: ok, note: ok ? `cache v${latest} well-formed` : `cache v${latest} missing non-hidden manifests (dotfile bug regressed?)` };
+});
+
+// ─── vibe: config parse + server entry alive ───
+check("vibe", "config.toml parses with MCP server entry", () => {
+  const p = join(HOME, ".vibe/config.toml");
+  if (!existsSync(p)) return { pass: false, note: "no vibe config" };
+  const src = readFileSync(p, "utf8");
+  const has = /free-mcp-search|free-search/.test(src) || /\[\[?mcp/i.test(src);
+  return { pass: has, note: has ? "server entry present" : "no free-search server in vibe config" };
+});
+
+// ─── claude: plugin validate on flagship marketplace ───
+check("claude", "claude plugin validate passes on flagship repo", () => {
+  const r = run("claude", ["plugin", "validate", join(WS, "claude-free-search")], 30000);
+  if (r.code == null) return { pass: false, note: "claude binary missing" };
+  const ok = r.code === 0 && !/error/i.test(r.out.slice(0, 400));
+  return { pass: ok, note: ok ? "validate green" : r.out.slice(0, 120) };
+});
+
+// ─── junie: fresh clone canonical structure + symlinks survive git ───
+check("junie", "fresh clone keeps canonical layout + symlinks", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "junie-mkt-"));
+  try {
+    const g = run("git", ["clone", "--depth", "1", "https://github.com/terry2010/junie-free-search", join(tmp, "r")], 60000);
+    if (g.code !== 0) return { pass: false, note: `clone failed: ${g.out.slice(0, 100)}` };
+    const root = join(tmp, "r");
+    const canonical = existsSync(join(root, "extensions/free-search/extension.json"));
+    const skill = existsSync(join(root, "extensions/free-search/skills/consensus-search/SKILL.md"));
+    const link = lstatSync(join(root, "skills")).isSymbolicLink?.() ?? false;
+    const ok = canonical && skill && link;
+    return { pass: ok, note: ok ? "canonical+symlink intact" : `canonical=${canonical} skill=${skill} symlink=${link}` };
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+});
+
+// ─── pi: installed extensions include pi-free-search ───
+check("pi", "pi list shows pi-free-search installed", () => {
+  const r = run("pi", ["list"], 20000);
+  if (r.code == null) return { pass: false, note: "pi binary missing" };
+  const ok = /free-search/i.test(r.out);
+  return { pass: ok, note: ok ? "installed" : `not in pi list: ${r.out.slice(0, 120)}` };
+});
+
+// ─── cline: CLI present + plugin state readable ───
+check("cline", "cline CLI responds", () => {
+  const r = run("cline", ["--version"], 15000);
+  if (r.code == null) return { pass: false, note: "cline binary missing" };
+  return { pass: r.code === 0, note: (r.out ?? "").trim().slice(0, 60) };
+});
+
+// ─── matrix ───
+console.log("\n═══ HARNESS E2E MATRIX (host-integration layer) ═══");
+let fail = 0, passN = 0, skipN = 0;
+for (const r of results) {
+  const mark = r.status === "PASS" ? "✅" : r.status === "SKIP" ? "⤼ " : "❌";
+  console.log(`${mark} ${r.status.padEnd(4)} ${r.host.padEnd(8)} ${r.name}${r.note ? `  — ${r.note}` : ""}`);
+  if (r.status === "FAIL") fail++; else if (r.status === "PASS") passN++; else skipN++;
+}
+console.log(`\n${passN} pass / ${fail} fail / ${skipN} skip`);
+process.exit(fail ? 1 : 0);

@@ -21,9 +21,11 @@ const FAMILY = [
   ["kilo-free-search", "kilo-free-search"],
   ["opencode-free-search", "opencode-free-search/packages/opencode"],
   ["@free-search/mcp", "free-search-mcp"],
+  ["@websearch/cli", "websearch-cli"],
+  ["pi-free-search", "pi-free-search"],
 ];
 
-const withArtifact = process.argv.includes("--with-artifact");
+const withArtifact = !process.argv.includes("--skip-artifact"); // artifact verification is part of the gate by default (bundle/ETARGET defense means nothing unverified)
 const onlyIdx = process.argv.indexOf("--only");
 const only = onlyIdx >= 0 ? process.argv[onlyIdx + 1].split(",") : null;
 
