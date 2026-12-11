@@ -28,6 +28,8 @@ test("e2e probe: at least 2 keyless engines alive in this network", { timeout: 1
   const report = probes.map((p) => `${p.engine}:${p.ok ? "ok" : "FAIL"}`).join(" ");
   console.log(`  [e2e] probe matrix (${alive.length}/${keyless.length} alive): ${report}`);
   assert.ok(alive.length >= 2, `expected >=2 alive keyless engines, got ${alive.length} — matrix: ${report}`);
+  assert.ok(probes.every((p) => !p.ok || (p.count > 0 && typeof p.ms === "number")), "ok probe missing count/latency — false-alive guard");
+  assert.ok(probes.filter((p) => !p.ok).every((p) => p.error || p.skipped), "failed probe missing error diagnostic");
 });
 
 test("e2e search: real query returns well-formed results", { timeout: 60000 }, async () => {
@@ -69,4 +71,10 @@ test("e2e fetch real-world page: python.org extracts meaningful content", { time
   const text = typeof page === "string" ? page : (page?.text ?? page?.content ?? page?.markdown ?? "");
   assert.ok(/python/i.test(text) && text.length > 200, `python.org extraction weak (${text.length} chars)`);
   console.log(`  [e2e] python.org fetch chars=${text.length}`);
+});
+
+test("e2e fetch atypical page: httpbin fixture sentinel content survives extraction", { timeout: 45000 }, async () => {
+  const page = await capped(fetchPage({ url: "https://httpbin.org/html" }), 30000);
+  const text = typeof page === "string" ? page : (page?.text ?? page?.content ?? page?.markdown ?? "");
+  assert.ok(/moby-?dick|herman melville/i.test(text), `atypical-page extraction lost sentinel content: ${text.slice(0, 120)}`);
 });

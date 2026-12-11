@@ -49,6 +49,15 @@ test("MCP initialize defaults identity when serverInfo omitted", async () => {
   assert.equal(writes[0].result.serverInfo.name, "free-search");
 });
 
+test("MCP initialize ships non-empty instructions cheatsheet (discovery weapon)", async () => {
+  const s = createMcpServer({ scheduler: fakeScheduler(), cfg: {} });
+  const writes = [];
+  await s.handle({ id: 1, method: "initialize" }, (o) => writes.push(o));
+  const instr = writes[0].result.instructions;
+  assert.ok(typeof instr === "string" && instr.length > 50, `instructions missing/thin: ${String(instr).slice(0, 80)}`);
+  assert.match(instr, /free_search|search/i, "instructions should reference the search tool");
+});
+
 test("MCP tools/list exposes free_search + free_search_test", async () => {
   const s = createMcpServer({ scheduler: fakeScheduler(), cfg: {} });
   const writes = [];
@@ -60,6 +69,15 @@ test("MCP tools/list exposes free_search + free_search_test", async () => {
   assert.deepEqual(fetchTool.inputSchema.required, ["url"]);
   assert.equal(probe.name, "free_search_test");
   assert.ok(probe.inputSchema.properties.engine);
+});
+
+test("MCP tools/list marks every tool anthropic/alwaysLoad (deferred-tools cure)", async () => {
+  const s = createMcpServer({ scheduler: fakeScheduler(), cfg: {} });
+  const writes = [];
+  await s.handle({ id: 2, method: "tools/list" }, (o) => writes.push(o));
+  for (const t of writes[0].result.tools) {
+    assert.equal(t._meta?.["anthropic/alwaysLoad"], true, `${t.name} missing alwaysLoad _meta — discovery regression!`);
+  }
 });
 
 test("MCP tools/call: search, fan-out, validation, errors, unknown tool/method, ping, notifications", async () => {
