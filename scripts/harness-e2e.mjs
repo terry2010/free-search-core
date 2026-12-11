@@ -138,6 +138,37 @@ check("naming", "plugin mcp.json files match per-host naming contract", () => {
   return { pass: bad.length === 0, note: bad.length ? bad.join(" | ") : `${NAMING_CONTRACT.length} files conform` };
 });
 
+// ─── naming/wire: plugin env actually produces bare trio over JSON-RPC ───
+// Closes the loop the naming contract opens: config env → real wire names.
+// Host-side composite (mcp__plugin_..._web__search) is host rendering — out of
+// scope; what we verify is the wire names feeding it are exactly search/fetch/probe.
+check("naming", "plugin env injections yield bare trio on the wire", () => {
+  const shellBin = join(WS, "free-mcp-search/bin/free-search.js");
+  const RPC = [
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"harness","version":"1"}}}',
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+    '{"jsonrpc":"2.0","id":2,"method":"tools/list"}',
+    "",
+  ].join("\n");
+  const armored = NAMING_CONTRACT.filter(([, , , env]) => env !== null);
+  const bad = [];
+  for (const [label, rel] of armored) {
+    const cfg = JSON.parse(readFileSync(join(WS, rel), "utf8"));
+    const env = { ...process.env, ...(Object.values(cfg.mcpServers)[0].env ?? {}) };
+    const r = spawnSync("node", [shellBin], { input: RPC, encoding: "utf8", timeout: 45000, env });
+    let names = null;
+    for (const line of (r.stdout ?? "").split("\n")) {
+      try {
+        const d = JSON.parse(line);
+        if (d?.id === 2) names = (d.result?.tools ?? []).map((t) => t.name).sort();
+      } catch { /* non-JSON lines */ }
+    }
+    const want = ["fetch", "probe", "search"];
+    if (JSON.stringify(names) !== JSON.stringify(want)) bad.push(`${label}: ${JSON.stringify(names)}`);
+  }
+  return { pass: bad.length === 0, note: bad.length ? bad.join(" | ") : `${armored.length} configs → bare trio verified` };
+});
+
 // ─── matrix ───
 console.log("\n═══ HARNESS E2E MATRIX (host-integration layer) ═══");
 let fail = 0, passN = 0, skipN = 0;
