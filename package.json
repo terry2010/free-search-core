@@ -1,6 +1,6 @@
 {
   "name": "free-search-core",
-  "version": "0.2.14",
+  "version": "0.2.15",
   "description": "Host-agnostic keyless multi-engine web search with failure-aware fallback — 25 engines, zero API keys, consensus fan-out, zero dependencies",
   "type": "module",
   "main": "./index.js",
@@ -16,7 +16,8 @@
     "index.js",
     "lib/",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "llms.txt"
   ],
   "keywords": [
     "web-search",
@@ -30,7 +31,10 @@
     "mcp",
     "llm-tools",
     "ai-agent",
-    "search-api"
+    "search-api",
+    "nodejs",
+    "javascript",
+    "consensus"
   ],
   "repository": {
     "type": "git",

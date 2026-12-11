@@ -1,5 +1,7 @@
 # free-search-core
 
+<p align="center"><img src="https://raw.githubusercontent.com/terry2010/free-search-core/master/assets/logo.svg" width="96" alt="free-search logo"></p>
+
 **Keyless multi-engine web search for Node.js — no API keys, no dependencies, no single point of failure.**
 
 25 free search engines behind a failure-aware fallback chain, with cross-engine consensus fan-out. The shared foundation of the free-search family: [OpenCode plugin](https://github.com/terry2010/opencode-free-search) · [pi extension](https://github.com/terry2010/pi-free-search) · [CLI + MCP server](https://github.com/terry2010/free-search).
@@ -54,6 +56,15 @@ console.log(all.byEngine);
 
 Fan-out burns one round of every anonymous quota per call — use it for verification and high-stakes queries, not as the default path.
 
+Result shape is consensus-native — `hits` counts corroborating engines, `engines` names them:
+
+```js
+all.results[0]
+// { url, title, snippet, engines: ["exa","keenable","tavily"], hits: 3, bestPosition: 1 }
+all.byEngine
+// [{ id:"exa", ok:true, count:8, ms:412 }, { id:"ddg", ok:false, class:"bot-wall", ms:1800 }]
+```
+
 ## Configuration
 
 ```js
@@ -90,14 +101,19 @@ const cfg = normalizeConfig({
 
 ## The free-search family
 
-One engine layer, four ways to use it — pick yours:
+One engine layer, many ways to use it — this package is the foundation everything else is built on:
 
-- **[free-search](https://github.com/terry2010/free-search)** — the command-line tool and MCP server. Type `free-search "anything"` in your terminal, or plug it into Claude Code / Cursor / any MCP host. **Start here if unsure.**
-- **[free-search-core](https://github.com/terry2010/free-search-core)** — the engine library everything is built on: 25 search engines, zero dependencies, zero API keys. For developers embedding search in their own tools.
-- **[opencode-free-search](https://github.com/terry2010/opencode-free-search)** — the plugin for the OpenCode AI editor. Routes its built-in web search through the 25-engine chain.
-- **[pi-free-search](https://github.com/terry2010/pi-free-search)** — the extension for the pi terminal coding agent.
+**This repo** — `free-search-core` on npm: the shared engine library for developers embedding keyless multi-engine search in their own tools. **Start here if you're building something.**
 
-All four are free (MIT), need no accounts or API keys, and share the same engine core.
+**npm packages built on it** (all keyless, all MIT):
+
+- **MCP servers** — `free-mcp-search` (main shell; most host plugins wrap this), `@free-search/mcp`, `@websearch/mcp`
+- **Terminal CLIs** — `free-search` (flagship: CLI + `--mcp` server), `free-search-cli`, `free-web-search`, `@websearch/cli` (bin `websearch`)
+- **Native plugins** — `kilo-free-search` (Kilo), `opencode-free-search` (opencode editor), `pi-free-search` (pi agent)
+
+**Host plugin repos** on github.com/terry2010: `claude-free-search` (Claude Code plugin, also serves Codex and Grok marketplaces), `copilot-free-search`, `junie-free-search`, `cline-free-search`, `cursor-free-search`, `vibe-free-search`.
+
+All free (MIT), no accounts or API keys required.
 
 ## Quality
 

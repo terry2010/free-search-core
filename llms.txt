@@ -6,28 +6,52 @@
 
 Web search usually requires signing up for an API key and often a credit card. free-search does not: it queries 25 free search engines (Bing, DuckDuckGo, Exa, Tavily, Parallel, Tinyfish, Keenable and more) through anonymous tiers and keyless endpoints, at human-scale rates. When one engine rate-limits, bot-walls or runs out of quota, a fallback chain tries the next one — and remembers the failure, so dead engines are skipped instead of retried. Cost: $0. Accounts needed: none.
 
+## API surface (for agents embedding it)
+
+```js
+import { createScheduler, normalizeConfig, search } from "free-search-core";
+```
+
+- `createScheduler({env, logger})` → long-lived scheduler; cooldowns + cache persist across searches (preferred for hosts)
+- `scheduler.search({query, cfg, engine?, maxResults?, timeRange?, signal?})` → `{sources, engine, note?}` — fallback-chain search
+- `scheduler.searchAll({query, cfg, maxResults?})` → `{results, byEngine, query}` — parallel fan-out; results carry `hits`/`engines`/`bestPosition`, byEngine carries per-engine `ok`/`count`/`ms` or `class`/`error`
+- `scheduler.testEngine(id, cfg)` → live single-engine probe · `scheduler.status(cfg)` → per-engine usability/cooldown snapshot
+- `search({query, config})` → one-shot convenience (fresh scheduler)
+- `normalizeConfig(cfg)` → defaults + validation (`chain`, `disabledEngines`, `keys`, `lang`, `maxResults`, `cacheTtlSeconds`, `timeRange`)
+- `ENGINE_IDS` / `ENGINE_META` / `DEFAULT_CHAIN` → registry introspection · `classifyFailure(err)` → failure taxonomy
+- `fetchPage({url})` / `extractContent` → page → clean markdown · `createMcpServer()` → stdio MCP server (used by all shell packages)
+- `timeRange` accepts "24h"/"3d"/"1w"/ISO-date freshness filters where engines support them
+- Engine traffic honors `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` (including lowercase); optional local evidence log in `~/.free-search` (off by default)
+
 ## Key facts
 
-- 25 search engines behind one failure-aware fallback chain
+- 25 search engines behind one failure-aware fallback chain (12 keyless/anonymous + keyed opt-ins + SERP scrapers — see README engine taxonomy)
 - Failure classes (quota / bot-wall / auth / region / transient) each get their own cooldown duration, persisted across restarts
-- Consensus fan-out mode: query all engines in parallel, deduplicate by URL, rank by cross-engine agreement
-- Zero runtime dependencies; MIT license; Node.js >= 20
+- Consensus fan-out: query all engines in parallel, deduplicate by URL, rank by cross-engine agreement
+- Zero runtime dependencies; MIT license; Node.js >= 20; 170+ offline tests, line coverage ≥90% CI-gated
 - Derived from dsh-free-search by dshtoo (MIT), original copyright retained
 
-## The family
+## The family — one engine layer, many ways to use it
 
-- [free-search](https://github.com/terry2010/free-search): CLI + MCP server — terminal use and any MCP host (Claude Code, Cursor, pi)
-- [free-search-core](https://github.com/terry2010/free-search-core): the shared engine library for developers
-- [opencode-free-search](https://github.com/terry2010/opencode-free-search): plugin for the OpenCode AI editor
-- [pi-free-search](https://github.com/terry2010/pi-free-search): extension for the pi coding agent
+**This repo** — `free-search-core` on npm: the shared engine library for developers. Everything below is built on it.
+
+**npm packages** (all keyless, all MIT):
+
+- MCP servers (stdio `search`/`fetch`/`probe` tools): `free-search` (flagship CLI + `--mcp`), `free-mcp-search` (main shell — most host plugins wrap this), `@free-search/mcp`, `@websearch/mcp`
+- Terminal CLIs: `free-search-cli`, `free-web-search`, `@websearch/cli` (bin `websearch`)
+- Native plugins (in-process tools, no MCP): `kilo-free-search` (Kilo), `opencode-free-search` (opencode), `pi-free-search` (`pi install npm:pi-free-search -l`)
+
+**Host plugin repos** (github.com/terry2010): `claude-free-search` (Claude Code plugin + Codex/Grok marketplaces), `copilot-free-search`, `junie-free-search`, `cline-free-search`, `cursor-free-search`, `vibe-free-search`.
 
 ## Install and use
 
-- npm package: https://www.npmjs.com/package/free-search-core
-- `npm install free-search-core` then `import { createScheduler, normalizeConfig } from "free-search-core"`
-- `scheduler.search({query, timeRange, cfg})` returns `{sources, engine}`; `scheduler.searchAll` is the consensus-merged fan-out variant. `timeRange` accepts "24h"/"3d"/"1w"/ISO-date freshness filters where engines support them. Engine traffic honors HTTP(S)_PROXY/NO_PROXY env vars. Optional local evidence logging lives in ~/.free-search (off by default).
+- `npm install free-search-core` — zero runtime dependencies
+- Long-lived hosts: `const scheduler = createScheduler({env: process.env})` then `scheduler.search({query, cfg})` / `scheduler.searchAll({query, cfg})`
+- One-shot: `await search({query: "...", config: {}})`
+- Engines: keyless tier works with zero config; keyed engines (zhihu/baidu/bocha/zhipu/doubao/aliyun/metaso) join via `keys` in config
 
 ## Links
 
 - README: https://github.com/terry2010/free-search-core#readme
 - Issues: https://github.com/terry2010/free-search-core/issues
+- npm: https://www.npmjs.com/package/free-search-core
