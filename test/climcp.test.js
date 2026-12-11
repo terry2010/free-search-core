@@ -49,12 +49,12 @@ test("MCP initialize defaults identity when serverInfo omitted", async () => {
   assert.equal(writes[0].result.serverInfo.name, "free-search");
 });
 
-test("MCP tools/list exposes web_search + free_search_test", async () => {
+test("MCP tools/list exposes free_search + free_search_test", async () => {
   const s = createMcpServer({ scheduler: fakeScheduler(), cfg: {} });
   const writes = [];
   await s.handle({ id: 2, method: "tools/list" }, (o) => writes.push(o));
   const [tool, fetchTool, probe] = writes[0].result.tools;
-  assert.equal(tool.name, "web_search");
+  assert.equal(tool.name, "free_search");
   assert.deepEqual(tool.inputSchema.required, ["query"]);
   assert.equal(fetchTool.name, "free_fetch");
   assert.deepEqual(fetchTool.inputSchema.required, ["url"]);
@@ -66,13 +66,13 @@ test("MCP tools/call: search, fan-out, validation, errors, unknown tool/method, 
   const s = createMcpServer({ scheduler: fakeScheduler(), cfg: {} });
   const writes = [];
   const w = (o) => writes.push(o);
-  await s.handle({ id: 3, method: "tools/call", params: { name: "web_search", arguments: { query: "q" } } }, w);
+  await s.handle({ id: 3, method: "tools/call", params: { name: "free_search", arguments: { query: "q" } } }, w);
   assert.match(writes.at(-1).result.content[0].text, /example\.com/);
-  await s.handle({ id: 4, method: "tools/call", params: { name: "web_search", arguments: { query: "q", engine: "all" } } }, w);
+  await s.handle({ id: 4, method: "tools/call", params: { name: "free_search", arguments: { query: "q", engine: "all" } } }, w);
   assert.match(writes.at(-1).result.content[0].text, /Fan-out/);
-  await s.handle({ id: 5, method: "tools/call", params: { name: "web_search", arguments: { query: "" } } }, w);
+  await s.handle({ id: 5, method: "tools/call", params: { name: "free_search", arguments: { query: "" } } }, w);
   assert.equal(writes.at(-1).result.isError, true);
-  await s.handle({ id: 6, method: "tools/call", params: { name: "web_search", arguments: { query: "q", engine: "bad" } } }, w);
+  await s.handle({ id: 6, method: "tools/call", params: { name: "free_search", arguments: { query: "q", engine: "bad" } } }, w);
   assert.equal(writes.at(-1).result.isError, true);
   await s.handle({ id: 7, method: "tools/call", params: { name: "nope", arguments: {} } }, w);
   assert.equal(writes.at(-1).error.code, -32602);
@@ -120,7 +120,7 @@ test("MCP serve() roundtrip over pipes, garbage lines skipped", async () => {
   await serving;
   const msgs = Buffer.concat(chunks).toString().trim().split("\n").map(JSON.parse);
   assert.equal(msgs.length, 2);
-  assert.equal(msgs[1].result.tools[0].name, "web_search");
+  assert.equal(msgs[1].result.tools[0].name, "free_search");
 });
 
 // ---------- CLI ----------

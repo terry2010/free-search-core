@@ -20,6 +20,7 @@ const FAMILY = [
   ["free-web-search", "free-web-search"],
   ["kilo-free-search", "kilo-free-search"],
   ["opencode-free-search", "opencode-free-search/packages/opencode"],
+  ["@free-search/mcp", "free-search-mcp"],
 ];
 
 const withArtifact = process.argv.includes("--with-artifact");
