@@ -138,6 +138,26 @@ check("naming", "plugin mcp.json files match per-host naming contract", () => {
   return { pass: bad.length === 0, note: bad.length ? bad.join(" | ") : `${NAMING_CONTRACT.length} files conform` };
 });
 
+// ─── manifest pointer guard: plugin.json mcpServers must point to NON-HIDDEN mcp.json ───
+// Dotfiles do not survive host cache copies (the 2026-12 dotfile disaster).
+// .codex-plugin/plugin.json once pointed at ./.mcp.json — caught 2026-12-12.
+check("naming", "claude plugin manifests point mcpServers at ./mcp.json (no dotfiles)", () => {
+  const base = join(WS, "claude-free-search/plugins/free-search");
+  const manifests = ["plugin.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"];
+  const bad = [];
+  for (const rel of manifests) {
+    const p = join(base, rel);
+    if (!existsSync(p)) { bad.push(`${rel}: missing`); continue; }
+    try {
+      const ptr = JSON.parse(readFileSync(p, "utf8")).mcpServers;
+      // absent = host reads its conventional dotfile (.claude-plugin spec) — fine;
+      // present = MUST be the portable non-hidden ./mcp.json
+      if (ptr !== undefined && ptr !== "./mcp.json") bad.push(`${rel}: mcpServers=${JSON.stringify(ptr)}`);
+    } catch (e) { bad.push(`${rel}: parse ${String(e).slice(0, 60)}`); }
+  }
+  return { pass: bad.length === 0, note: bad.length ? bad.join(" | ") : `${manifests.length} manifests → ./mcp.json` };
+});
+
 // ─── naming/wire: plugin env actually produces bare trio over JSON-RPC ───
 // Closes the loop the naming contract opens: config env → real wire names.
 // Host-side composite (mcp__plugin_..._web__search) is host rendering — out of
