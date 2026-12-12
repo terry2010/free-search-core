@@ -1,6 +1,6 @@
 {
   "name": "free-search-core",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "Host-agnostic keyless multi-engine web search with failure-aware fallback — 25 engines, zero API keys, consensus fan-out, zero dependencies",
   "type": "module",
   "main": "./index.js",
@@ -34,7 +34,12 @@
     "search-api",
     "nodejs",
     "javascript",
-    "consensus"
+    "consensus",
+    "library",
+    "sdk",
+    "tavily-alternative",
+    "agent-tools",
+    "web-fetch"
   ],
   "repository": {
     "type": "git",
@@ -46,6 +51,6 @@
     "verify": "node scripts/coverage-check.mjs 90",
     "test:e2e": "node --test test/e2e.test.js"
   },
-  "homepage": "https://github.com/terry2010/free-search-core",
+  "homepage": "https://www.npmjs.com/package/free-search-core",
   "bugs": "https://github.com/terry2010/free-search-core/issues"
 }
