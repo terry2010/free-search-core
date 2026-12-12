@@ -69,6 +69,71 @@ check("claude", "claude plugin validate passes on flagship repo", () => {
   return { pass: ok, note: ok ? "validate green" : r.out.slice(0, 120) };
 });
 
+// ─── claude directory-readiness: the SUBMITTED folder, not just the marketplace ───
+// Repo-root validate only reads .claude-plugin/marketplace.json; the Directory
+// submission target is plugins/free-search — schema + archive-hygiene checks
+// (--profile directory --strict) live there and were ungated until 2026-12-12.
+const CLAUDE_PLUGIN_DIR = join(WS, "claude-free-search/plugins/free-search");
+
+check("claude", "plugin folder passes directory-profile strict validation", () => {
+  const r = run("claude", ["plugin", "validate", "--profile", "directory", "--strict", CLAUDE_PLUGIN_DIR], 60000);
+  if (r.code == null) return { pass: false, note: "claude binary missing" };
+  return { pass: r.code === 0, note: r.code === 0 ? "strict clean" : r.out.slice(0, 140) };
+});
+
+check("claude", "plugin manifests share one version", () => {
+  const vers = [];
+  for (const rel of ["plugin.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) {
+    try { vers.push(JSON.parse(readFileSync(join(CLAUDE_PLUGIN_DIR, rel), "utf8")).version); }
+    catch { vers.push("?"); }
+  }
+  for (const rel of [".claude-plugin/marketplace.json", ".grok-plugin/marketplace.json"]) {
+    try {
+      const m = JSON.parse(readFileSync(join(WS, "claude-free-search", rel), "utf8"));
+      vers.push(m.plugins?.[0]?.version);
+    } catch { vers.push("?"); }
+  }
+  const uniq = [...new Set(vers)];
+  return { pass: uniq.length === 1 && uniq[0] !== undefined, note: uniq.join(",") };
+});
+
+check("claude", "mcp.json pinned shell resolves on npm registry", () => {
+  const bad = [];
+  for (const rel of ["mcp.json", ".mcp.json"]) {
+    const p = join(CLAUDE_PLUGIN_DIR, rel);
+    if (!existsSync(p)) { bad.push(`${rel}: missing`); continue; }
+    const args = Object.values(JSON.parse(readFileSync(p, "utf8")).mcpServers ?? {})[0]?.args ?? [];
+    const target = args.find((a) => /^[a-z@]/.test(a) && a.includes("@", 1) || a.startsWith("@"));
+    const at = target ? target.lastIndexOf("@") : -1;
+    if (!target || at <= 0) { bad.push(`${rel}: no exact pin in args`); continue; }
+    const pkg = target.slice(0, at), want = target.slice(at + 1);
+    const v = run("npm", ["view", `${pkg}@${want}`, "version"], 30000);
+    const got = v.out.trim().split("\n").filter(Boolean).pop() ?? "";
+    if (v.code !== 0 || got !== want) bad.push(`${rel}: ${pkg}@${want} → ${got.slice(0, 60) || "ETARGET"}`);
+  }
+  return { pass: bad.length === 0, note: bad.length ? bad.join(" | ") : "pins resolve" };
+});
+
+check("claude", "plugin.json network.hosts covers core endpoint defaults", () => {
+  // Every `|| "https://host` env-default in core lib/ is a connection target the
+  // Directory security scan can flag as undisclosed — declaration must not drift.
+  const hosts = new Set();
+  const walk = (d) => {
+    for (const f of readdirSync(d)) {
+      const p = join(d, f), st = lstatSync(p);
+      if (st.isDirectory()) walk(p);
+      else if (f.endsWith(".js")) {
+        for (const m of readFileSync(p, "utf8").matchAll(/\|\|\s*["'`](https?:\/\/)([a-zA-Z0-9.-]+)/g)) hosts.add(m[2]);
+      }
+    }
+  };
+  walk(join(WS, "free-search-core/lib"));
+  const pj = JSON.parse(readFileSync(join(CLAUDE_PLUGIN_DIR, ".claude-plugin/plugin.json"), "utf8"));
+  const declared = new Set(pj.network?.hosts ?? []);
+  const missing = [...hosts].filter((h) => !declared.has(h));
+  return { pass: missing.length === 0, note: missing.length ? `undeclared: ${missing.join(",")}` : `${hosts.size} endpoints covered` };
+});
+
 // ─── junie: fresh clone canonical structure + symlinks survive git ───
 check("junie", "fresh clone keeps canonical layout + symlinks", () => {
   const tmp = mkdtempSync(join(tmpdir(), "junie-mkt-"));
